@@ -817,15 +817,6 @@ qboolean R_Init( void )
 
 	R_CollectRendererNames();
 
-	// half-G: default the mobile renderer list to our preferred GLES3
-	// implementation, unless the user already made a choice (video.cfg) or
-	// the command line asks for something specific. This is what makes the
-	// renderer change sticky across restarts.
-	if( COM_StringEmptyOrNULL( r_refdll.string ) )
-	{
-		Q_strncpy( requested_cvar, HALFG_PREFERRED_REFDLL, sizeof( requested_cvar ));
-	}
-
 	// Priority:
 	// 1. Command line `-ref` argument.
 	// 2. `ref_dll` cvar.
@@ -835,6 +826,19 @@ qboolean R_Init( void )
 
 	if( Sys_GetParmFromCmdLine( "-ref", requested_cmdline ))
 		success = R_LoadRenderer( requested_cmdline, false );
+
+	// half-G 1.0.2: one-time migration for installs that ran the 1.0.0
+	// release. It saved `r_refdll "gles1"` into video.cfg (that build had
+	// no renderer preference), and that stale choice would win over the
+	// mobile default forever. Rewrite it once to the preferred GLES3
+	// renderer; a user who consciously sets gles1 afterwards keeps it.
+#if XASH_MOBILE_PLATFORM
+	if( !Sys_CheckParm( "-ref" ) && !Q_strcmp( r_refdll.string, "gles1" ))
+	{
+		Cvar_DirectSet( &r_refdll, HALFG_PREFERRED_REFDLL );
+		Con_Reportf( "half-G: migrating renderer preference %s -> %s\n", "gles1", HALFG_PREFERRED_REFDLL );
+	}
+#endif
 
 	if( !success && !COM_StringEmptyOrNULL( r_refdll.string ) && Q_stricmp( requested_cmdline, r_refdll.string ))
 	{

@@ -14,6 +14,10 @@
 		app:title="@string/preferences_use_icons" />
 
 	<Preference
+		app:key="app_version"
+		app:title="@string/app_version" />
+
+	<Preference
 		app:key="crash_logs"
 		app:title="@string/crash_logs" />
 

@@ -44,6 +44,7 @@
 	<string name="crash_dismiss">Dismiss</string>
 	<string name="crash_logs">Crash logs</string>
 	<string name="crash_logs_empty">No crash logs recorded</string>
+	<string name="app_version" translatable="false">Version</string>
 	<string name="crash_log_delete">Delete</string>
 	<string name="crash_email_subject" translatable="false">half-G crash report</string>
 	<string name="crash_email_body">Crash details are attached. Please describe in as much detail as possible what you were doing when the game crashed — every little thing helps us fix it!</string>

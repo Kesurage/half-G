@@ -981,13 +981,28 @@ static void Host_CheckGameLibraries( void )
 	if( COM_StringEmpty( details ))
 		return;
 
+#if !XASH_ANDROID
 #if XASH_AMD64 && ( XASH_WIN32 || ( XASH_LINUX && !XASH_ANDROID ) || XASH_OSX )
 	char i386_hint[64];
 	Q_snprintf( i386_hint, sizeof( i386_hint ), "\nOr install 32-bit (%s-i386) engine.", Q_buildos( ));
 #else
 	const char i386_hint[] = "";
 #endif
+#endif // !XASH_ANDROID
 
+#if XASH_ANDROID
+	// half-G: on Android a missing x86 game library is not fatal for
+	// singleplayer-only mods — the engine falls back to the bundled
+	// Half-Life library (see sv_init.c) and the campaign still boots.
+	// Keep the information but stop presenting it as a demand to
+	// "install a game build" that does not exist for mods like Prava
+	// or Last Goodbye (not in hlsdk-mega-build).
+	Sys_Warn( "half-G: %s has no Android game library; running it with the\n"
+		"bundled Half-Life rules instead. Mod-specific weapons and\n"
+		"entities may be missing.\n"
+		"Detected: %s-%s, missing: %s",
+		GI->gamefolder, Q_buildos(), Q_buildarch(), missing );
+#else
 	Sys_Warn( "Xash3D: missing game library\n"
 		"\n"
 		"Required : %s-%s\n"
@@ -1007,6 +1022,7 @@ static void Host_CheckGameLibraries( void )
 		details,
 		GI->gamefolder, Q_buildos(), Q_buildarch(),
 		i386_hint );
+#endif // XASH_ANDROID
 #endif // XASH_INTERNAL_GAMELIBS
 }
 

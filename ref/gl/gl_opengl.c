@@ -1198,7 +1198,26 @@ void GL_InitExtensions( void )
 	gEngfuncs.Cvar_SetValue( "gl_anisotropy", bound( 0, gl_texture_anisotropy.value, glConfig.max_texture_anisotropy ));
 
 	if( GL_Support( GL_TEXTURE_COMPRESSION_EXT ))
-		gEngfuncs.Image_AddCmdFlags( IL_DDS_HARDWARE );
+	{
+		qboolean s3tc = true;
+
+#if XASH_GLES
+		// half-G: on GLES, ARB_texture_compression only means the entry
+		// points exist (always true in ES3). S3TC decoding itself must be
+		// advertised separately, usually as GL_EXT_texture_compression_s3tc
+		// or the ANGLE/WebGL variants. Without it, uploading DXT data
+		// corrupts the texture instead of failing cleanly.
+		s3tc = Q_strstr( glConfig.extensions_string, "GL_EXT_texture_compression_s3tc" )
+			|| Q_strstr( glConfig.extensions_string, "GL_ANGLE_texture_compression_dxt" )
+			|| Q_strstr( glConfig.extensions_string, "GL_WEBGL_compressed_texture_s3tc" );
+
+		if( !s3tc )
+			gEngfuncs.Con_Reportf( "half-G: driver lacks S3TC decoding, DDS textures will be rejected\n" );
+#endif
+
+		if( s3tc )
+			gEngfuncs.Image_AddCmdFlags( IL_DDS_HARDWARE );
+	}
 
 	// MCD has buffering issues
 #if XASH_WIN32

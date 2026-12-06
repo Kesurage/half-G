@@ -615,6 +615,7 @@ void SV_SkipUpdates( void );
 //
 qboolean SV_LoadProgs( const char *name );
 void SV_UnloadProgs( void );
+void SV_ClearMissingSpawnReports( void ); // half-G: per-map reset of no-spawn dedupe
 void SV_FreeEdicts( void );
 edict_t *SV_AllocEdict( void );
 void SV_FreeEdict( edict_t *pEdict );

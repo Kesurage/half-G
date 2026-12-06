@@ -57,10 +57,11 @@ engine fallback from §1 remains as the safety net for everything else.
   lineage visible. `XASH_VERSION` and `XASH_COMPAT_VERSION` untouched.
 * `DEFAULT_UPDATE_PAGE`, `AppUpdater` and `Game.kt` download URLs point
   to `Kesurage/half-G` releases.
-* `versionName` → `1.0.1-halfG-<git>`; gradle project renamed to
+* `versionName` → `1.0.2-halfG-<git>`; gradle project renamed to
   `half-G`. Application ID / namespace stay `su.xash.engine` on purpose:
   the launcher intent protocol (`su.xash.engine.MOD` action, launch
-  extras) that other mod launchers rely on is preserved.
+  extras) that other mod launchers rely on is preserved. The launcher
+  Settings screen shows a Version row (tap to copy) since 1.0.2.
 * Launcher icon: upstream glyph with half-G brand colors (teal), all
   densities, adaptive icon included.
 
@@ -100,6 +101,44 @@ the automatic fallback if GLES3 context creation fails.
   `resource/mainui_english.txt` ships in the APK assets so the menu
   localization resolves even when the game data has no
   `resource/mainui_english.txt` of its own.
+
+## 3c. Fixes from the first field log (added in 1.0.2)
+
+The 1.0.0/1.0.1 device log ran the *Prava* mod and exposed five issues:
+
+* **Stale renderer preference.** Installs that ran 1.0.0 had
+  `r_refdll "gles1"` saved into `video.cfg`, which kept beating the
+  mobile default forever (1.0.1 only filled *empty* values — a placement
+  bug: the preference was read, then overwritten). `ref_common.c` now
+  migrates `gles1` to `gles3compat` once; a conscious later user choice
+  is respected (migration only rewrites the exact legacy value, and only
+  when `-ref` was not passed).
+* **"No spawn function" flood.** Mods whose entities live only in their
+  client DLL (Prava's `prop_static`/`env_elight`/`player_freeze`…) print
+  one line *per entity instance* — ~240 lines on one map.
+  `sv_game.c` now dedupes per classname per map (`SV_ActivateServer`
+  resets the dedupe table), so each unknown class prints once.
+* **Missing-library scare.** For mods not in hlsdk-mega-build (Prava,
+  Last Goodbye, rewolf) the engine printed a demand to "Install game
+  build for android-arm64" *while the §1 fallback was already loading HL
+  rules*. On Android the message now says what actually happens:
+  no Android library found, running with Half-Life rules.
+* **BCn/DDS textures silently blank on GLES.**
+  `GL_TextureImageCompressed` was `#if !XASH_GLES` — a no-op on Android,
+  so DDS-compressed textures uploaded nothing. It now uploads 2D and
+  cubemap faces through the ES2/ES3-native `glCompressedTexImage2D`
+  (with sub-image variants); 1D/3D/array targets still skip with a
+  dev report. `IL_DDS_HARDWARE` additionally requires an S3TC-family
+  extension token (`GL_EXT_texture_compression_s3tc`,
+  `GL_ANGLE_texture_compression_dxt*`, or the WebGL alias) on GLES so
+  drivers without hardware BC decoding reject DDS cleanly instead of
+  corrupting it.
+* **mainui dictionary parse error.** Prava's
+  `resource/Prava_english.txt` has an empty `Tokens` block (`"Tokens"`
+  followed directly by `}`); the parser errored on the missing `{`, and
+  its message ran into the next console line (no `\n`). Empty blocks
+  are now accepted as "no translations", and all parse messages end
+  with a newline.
 
 ## 4. Research notes: Gunman Chronicles game code availability
 

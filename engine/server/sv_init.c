@@ -587,6 +587,9 @@ void SV_ActivateServer( int runPhysics )
 
 	MSG_Init( &msg, "ActivateServer", msg_buf, sizeof( msg_buf ));
 
+	// half-G: fresh map, allow missing-spawn reports for its classes again
+	SV_ClearMissingSpawnReports();
+
 	// always clearing newunit variable
 	Cvar_SetValue( "sv_newunit", 0 );
 

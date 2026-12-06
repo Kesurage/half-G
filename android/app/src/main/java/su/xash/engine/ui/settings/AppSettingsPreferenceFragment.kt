@@ -66,6 +66,17 @@ class AppSettingsPreferenceFragment() : PreferenceFragmentCompat() {
 			true
 		}
 
+		// half-G: show the release version so users can tell which build is
+		// installed (e.g. "1.0.2-halfG-9bfaf54"), instead of only the git
+		// hash appearing deep in the engine console.
+		findPreference<Preference>("app_version")?.apply {
+			summary = BuildConfig.VERSION_NAME
+			setOnPreferenceClickListener {
+				copyVersionToClipboard()
+				true
+			}
+		}
+
 		findPreference<Preference>("check_updates")?.apply {
 			// Auto-update is only compiled into the continuous build; hide the
 			// manual check elsewhere, since the updater is a no-op there.
@@ -75,6 +86,12 @@ class AppSettingsPreferenceFragment() : PreferenceFragmentCompat() {
 				true
 			}
 		}
+	}
+
+	private fun copyVersionToClipboard() {
+		val clipboard = requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+		clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("half-G version", BuildConfig.VERSION_NAME))
+		android.widget.Toast.makeText(requireContext(), BuildConfig.VERSION_NAME, android.widget.Toast.LENGTH_SHORT).show()
 	}
 
 	private fun handlePickedGameDirectory(uri: Uri) {

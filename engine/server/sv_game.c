@@ -1077,6 +1077,37 @@ if customentity is not NULL, will be set to true if "custom" export
 was used to create this entity
 ==============
 */
+// half-G: dedupe state for missing-spawn-class reports, see below
+#define HALFG_MISSINGSPAWN_HASH 128
+static const char *g_missingSpawnReported[HALFG_MISSINGSPAWN_HASH];
+
+void SV_ClearMissingSpawnReports( void )
+{
+	for( int i = 0; i < HALFG_MISSINGSPAWN_HASH; i++ )
+	{
+		if( g_missingSpawnReported[i] )
+		{
+			Mem_Free((void *)g_missingSpawnReported[i] );
+			g_missingSpawnReported[i] = NULL;
+		}
+	}
+}
+
+static qboolean SV_ReportedMissingSpawn( const char *classname )
+{
+	// FNV-1a over the class name
+	for( hash = 0x811c9dc5u; *classname; classname++ )
+		hash = ( hash ^ (unsigned char)*classname ) * 0x01000193u;
+	hash %= HALFG_MISSINGSPAWN_HASH;
+
+	if( g_missingSpawnReported[hash] && !Q_stricmp( g_missingSpawnReported[hash], classname ))
+		return true; // already reported this class
+
+	// store a copy keyed by hash slot (collisions just cost an extra line)
+	g_missingSpawnReported[hash] = copystring( classname );
+	return false;
+}
+
 static edict_t* SV_AllocPrivateData( edict_t *ent, string_t className, qboolean *customentity )
 {
 	const char	*pszClassName;
@@ -1117,7 +1148,16 @@ static edict_t* SV_AllocPrivateData( edict_t *ent, string_t className, qboolean 
 
 		if( !SpawnEdict )
 		{
-			Con_Printf( S_ERROR "No spawn function for \"%s\"\n", pszClassName );
+			// half-G: mods with client-side or cut entities (Prava's
+			// prop_static/env_elight/player_freeze, Gunman's dinosaurs)
+			// can have hundreds of instances of one unsupported class per
+			// map, each printing the same line. Report each class once.
+			static int report_count;
+			if( !SV_ReportedMissingSpawn( pszClassName ))
+			{
+				Con_Printf( S_ERROR "No spawn function for \"%s\"\n", pszClassName );
+				report_count++;
+			}
 
 			// free entity immediately
 			SV_FreeEdict( ent );

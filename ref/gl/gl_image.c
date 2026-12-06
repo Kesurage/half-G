@@ -917,6 +917,28 @@ static void GL_TextureImageCompressed( gl_texture_t *tex, GLint side, GLint leve
 		if( subImage ) pglCompressedTexSubImage2DARB( tex->target, level, 0, 0, width, height, tex->format, size, data );
 		else pglCompressedTexImage2DARB( tex->target, level, tex->format, width, height, 0, size, data );
 	}
+#else
+	// half-G: GLES(2/3) exposes glCompressedTexImage2D/SubImage2D natively
+	// (BC1-3 via GL_EXT_texture_compression_s3tc / ETC / ASTC depending on
+	// driver), but not the 1D/3D/array entry points. Uploading 2D and
+	// cubemap faces was previously a no-op here, so DDS textures in mods
+	// silently ended up blank on Android. Only S3TC/BPTC formats reach this
+	// function when the driver advertised compression support.
+	if( tex->target == GL_TEXTURE_CUBE_MAP_ARB )
+	{
+		if( subImage ) pglCompressedTexSubImage2DARB( cubeTarget + side, level, 0, 0, width, height, tex->format, size, data );
+		else pglCompressedTexImage2DARB( cubeTarget + side, level, tex->format, width, height, 0, size, data );
+	}
+	else if( tex->target == GL_TEXTURE_2D )
+	{
+		if( subImage ) pglCompressedTexSubImage2DARB( tex->target, level, 0, 0, width, height, tex->format, size, data );
+		else pglCompressedTexImage2DARB( tex->target, level, tex->format, width, height, 0, size, data );
+	}
+	else
+	{
+		gEngfuncs.Con_Reportf( "%s: skipping compressed upload to unsupported target %s\n",
+			__func__, GL_TargetToString( tex->target ));
+	}
 #endif
 }
 
