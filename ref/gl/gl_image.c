@@ -628,7 +628,23 @@ static void GL_SetTextureFormat( gl_texture_t *tex, pixformat_t format, int chan
 		// NOTE: not all the types will be compressed
 		int	bits = gpGlobals->desktopBitsPixel;
 
+#if XASH_GLES && !XASH_GL4ES
+		// half-G: ES drivers only accept internal/format pairs from the ES
+		// spec table. Desktop-only combos like a GL_RGB internal format fed
+		// with GL_RGBA data, or sized GL_LUMINANCE8/GL_INTENSITY8, raise
+		// GL_INVALID_ENUM (seen uploading *default on Mali-G57 GLES 3.2,
+		// which also leaves the builtin checkerboard unusable). Use RGBA
+		// for color data (the upload path already feeds GL_RGBA +
+		// UNSIGNED_BYTE) and unsized luminance formats for grayscale.
 		switch( GL_CalcTextureSamples( channelMask ))
+		{
+		case 1: tex->format = GL_LUMINANCE; break;
+		case 2: tex->format = GL_LUMINANCE_ALPHA; break;
+		default: tex->format = GL_RGBA; break;
+		}
+#else
+		switch( GL_CalcTextureSamples( channelMask ))
+		{
 		{
 		case 1:
 			if( FBitSet( tex->flags, TF_ALPHACONTRAST ))
@@ -654,6 +670,7 @@ static void GL_SetTextureFormat( gl_texture_t *tex, pixformat_t format, int chan
 			}
 			break;
 		}
+#endif // XASH_GLES
 	}
 }
 

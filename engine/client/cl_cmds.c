@@ -35,8 +35,11 @@ void CL_PlayVideo_f( void )
 
 	if( cls.state == ca_active )
 	{
-		Con_Printf( "Can't play movie while connected to a server.\nPlease disconnect first.\n" );
-		return;
+		// half-G: mods (The Last Goodbye cutscenes via trigger_videoplayer)
+		// issue 'movie' from game code during a live session. Drop to the
+		// cinematic state directly instead of refusing; the map logic keeps
+		// running server-side, same as GoldSrc behaviour.
+		Con_DPrintf( "Playing movie while connected.\n" );
 	}
 
 	switch( Cmd_Argc( ))

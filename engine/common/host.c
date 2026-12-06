@@ -997,9 +997,9 @@ static void Host_CheckGameLibraries( void )
 	// Keep the information but stop presenting it as a demand to
 	// "install a game build" that does not exist for mods like Prava
 	// or Last Goodbye (not in hlsdk-mega-build).
-	Sys_Warn( "half-G: %s has no Android game library; running it with the\n"
-		"bundled Half-Life rules instead. Mod-specific weapons and\n"
-		"entities may be missing.\n"
+	Sys_Warn( "half-G: %s has no Android game library; running it with a\n"
+		"bundled compat game library instead (Half-Life rules, or the\n"
+		"Spirit/SOHL compat library for supported mods like Prava).\n"
 		"Detected: %s-%s, missing: %s",
 		GI->gamefolder, Q_buildos(), Q_buildarch(), missing );
 #else

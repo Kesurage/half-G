@@ -38,6 +38,12 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 		"hl_urbicide", "induction", "redempt", "rewolf", "secret",
 		"sewer_beta", "tot", "valve", "vendetta")
 
+	// half-G: mods for which this APK carries a compat game library built
+	// from open SDK sources (Kesurage/hlsdk-prava, SOHL 1.2 based). The
+	// launcher passes -dll @<gamedir> so the engine resolves the bundled
+	// library directly, skipping the missing-library warning entirely.
+	val compatLibGames = arrayOf("prava")
+
 	// a1ba: follow the behavior of Xash3D's game_launch.
 	// for hl mods we put `valve` as game directory
 	// for any other game that's not hl this string must be replaced with your
@@ -92,6 +98,12 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 
 		if (basedir.name != defaultGameDir)
 			commandLineArgs += "-game ${basedir.name} "
+
+		if (compatLibGames.any { it.equals(basedir.name, ignoreCase = true) }) {
+			// bundled SOHL compat library implements the mod's entities
+			// (prop_static, trigger_videoplayer, env_elight, player_freeze)
+			commandLineArgs += "-dll @${basedir.name.lowercase()} "
+		}
 
 		if (packageNames != null) {
 			if (packageNames.contains("su.xash.engine")) {

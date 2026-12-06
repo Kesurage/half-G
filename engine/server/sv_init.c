@@ -753,24 +753,39 @@ qboolean SV_InitGame( qboolean silent )
 	if( !SV_LoadProgs( dllpath ))
 	{
 		// half-G translation layer: mods that ship only Windows game code
-		// (Gunman Chronicles, rewolf: dlls/gunman.dll, closed source, never
-		// ported) have no loadable library on Android. Retry once with the
-		// Half-Life library bundled into the APK instead of dying, so the
-		// singleplayer campaign boots with HL rules like upstream does for
-		// the mobile_hacks list (Game.kt passes -dll @hl there).
+		// (Gunman Chronicles, rewolf: dlls/gunman.dll; The Last Goodbye,
+		// Prava: closed source, never ported) have no loadable library on
+		// Android. Retry with a compat library bundled into the APK instead
+		// of dying, so the campaign boots with close-to-mod rules like
+		// upstream does for the mobile_hacks list (Game.kt -dll @hl).
+		// Order: a library named after the game folder (Prava -> the SOHL
+		// compat build with prop_static/trigger_videoplayer/env_elight/
+		// player_freeze), then the stock Half-Life library.
 		if( COM_StringEmpty( host.gamedll ))
 		{
-			string fallback;
+			const char *cands[2];
+			int i;
 
-			COM_ResetLibraryError();
-			COM_GetCommonLibraryPath( LIBRARY_SERVER, fallback, sizeof( fallback ));
-			COM_GenerateServerLibraryPath( "hl", fallback, sizeof( fallback ));
+			cands[0] = GI->gamefolder;
+			cands[1] = "hl";
 
-			if( SV_LoadProgs( fallback ))
+			for( i = 0; i < 2; i++ )
 			{
-				Con_Reportf( "half-G: game library %s is not available, "
-					"falling back to %s\n", dllpath, fallback );
-				return true;
+				string cand, fallback;
+
+				Q_strncpy( cand, cands[i], sizeof( cand ));
+				Q_strlwr( cand ); // Android library names are lowercase
+
+				COM_ResetLibraryError();
+				COM_GetCommonLibraryPath( LIBRARY_SERVER, fallback, sizeof( fallback ));
+				COM_GenerateServerLibraryPath( cand, fallback, sizeof( fallback ));
+
+				if( SV_LoadProgs( fallback ))
+				{
+					Con_Reportf( "half-G: game library %s is not available, "
+						"falling back to %s\n", dllpath, fallback );
+					return true;
+				}
 			}
 		}
 
