@@ -1095,9 +1095,11 @@ void SV_ClearMissingSpawnReports( void )
 
 static qboolean SV_ReportedMissingSpawn( const char *classname )
 {
+	uint32_t hash = 0x811c9dc5u;
+
 	// FNV-1a over the class name
-	for( hash = 0x811c9dc5u; *classname; classname++ )
-		hash = ( hash ^ (unsigned char)*classname ) * 0x01000193u;
+	for( const char *p = classname; *p; p++ )
+		hash = ( hash ^ (unsigned char)*p ) * 0x01000193u;
 	hash %= HALFG_MISSINGSPAWN_HASH;
 
 	if( g_missingSpawnReported[hash] && !Q_stricmp( g_missingSpawnReported[hash], classname ))
@@ -1152,11 +1154,9 @@ static edict_t* SV_AllocPrivateData( edict_t *ent, string_t className, qboolean 
 			// prop_static/env_elight/player_freeze, Gunman's dinosaurs)
 			// can have hundreds of instances of one unsupported class per
 			// map, each printing the same line. Report each class once.
-			static int report_count;
 			if( !SV_ReportedMissingSpawn( pszClassName ))
 			{
 				Con_Printf( S_ERROR "No spawn function for \"%s\"\n", pszClassName );
-				report_count++;
 			}
 
 			// free entity immediately
