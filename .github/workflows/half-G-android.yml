@@ -8,6 +8,7 @@ on:
 
 env:
   SDL_VERSION: "2.32.10"
+  FFMPEG_VERSION: "9.0"
 
 jobs:
   android-apk:
