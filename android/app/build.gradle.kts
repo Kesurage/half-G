@@ -15,7 +15,7 @@ extensions.configure<ApplicationExtension> {
 
 	defaultConfig {
 		applicationId = "su.xash.engine"
-		versionName = "0.21-" + getGitHash()
+		versionName = "1.0.0-halfG-" + getGitHash()
 		versionCode = getBuildNum()
 		minSdk = 21
 		targetSdk = 35
@@ -66,6 +66,18 @@ extensions.configure<ApplicationExtension> {
 			storePassword = "android"
 			keyAlias = "androiddebugkey"
 			keyPassword = "android"
+		}
+
+		// half-G: release signing key, materialized from repo secrets in CI
+		// (scripts/gha/deps_android.sh writes it before gradle runs)
+		create("halfGReleaseKey") {
+			val keystore = System.getenv("HALFG_KEYSTORE")
+			if (keystore != null) {
+				storeFile = File(keystore)
+				storePassword = System.getenv("HALFG_KEYSTORE_PASSWORD")
+				keyAlias = System.getenv("HALFG_KEY_ALIAS") ?: "halfG"
+				keyPassword = System.getenv("HALFG_KEY_PASSWORD")
+			}
 		}
 	}
 
@@ -123,6 +135,16 @@ extensions.configure<ApplicationExtension> {
 			applicationIdSuffix = ".test"
 			buildConfigField("boolean", "ENABLE_AUTO_UPDATE", "true")
 			signingConfig = signingConfigs.getByName("androidDebugKey")
+		}
+
+		// half-G: properly signed release build, published to GitHub Releases.
+		// Identical to upstream release (minified) but with the dedicated key.
+		register("halfGRelease") {
+			initWith(getByName("release"))
+			buildConfigField("boolean", "ENABLE_AUTO_UPDATE", "true")
+			val keystore = System.getenv("HALFG_KEYSTORE")
+			if (keystore != null)
+				signingConfig = signingConfigs.getByName("halfGReleaseKey")
 		}
 	}
 }

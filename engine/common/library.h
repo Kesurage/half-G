@@ -60,6 +60,10 @@ typedef enum
 
 void COM_GetCommonLibraryPath( ECommonLibraryType eLibType, char *out, size_t size );
 
+// half-G translation layer: generate server library path for a fallback
+// library name (e.g. "hl" for mods without Android game code)
+void COM_GenerateServerLibraryPath( const char *alt_dllname, char *out, size_t size );
+
 typedef enum
 {
 	MANGLE_UNKNOWN = 0,

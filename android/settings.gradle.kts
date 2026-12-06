@@ -22,5 +22,5 @@ dependencyResolutionManagement {
 	}
 }
 
-rootProject.name = "Xash3D FWGS"
+rootProject.name = "half-G"
 include(":app")

@@ -30,8 +30,12 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 	val iconSignature: String?
 	val coverSignature: String?
 
+	// half-G: mods whose game code never shipped outside Win32 DLLs (Gunman
+	// Chronicles, rewolf) get the Half-Life library from this APK via -dll @hl,
+	// exactly like upstream does for the mobile_hacks list. The engine also has
+	// a matching load-time fallback (SV_InitGame) as a safety net.
 	val mobileHacksGames = arrayOf("aom", "bdlands", "biglolly", "bshift", "caseclosed",
-		"hl_urbicide", "induction", "redempt", "secret",
+		"hl_urbicide", "induction", "redempt", "rewolf", "secret",
 		"sewer_beta", "tot", "valve", "vendetta")
 
 	// a1ba: follow the behavior of Xash3D's game_launch.
@@ -245,7 +249,7 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 			return "https://github.com/Velaron/tf15-client/releases/download/continuous/TF15Client-Android.apk"
 
 		// just so we don't return null
-		return "https://github.com/FWGS/xash3d-fwgs/releases/download/continuous/xash3d-fwgs-android.apk"
+		return "https://github.com/Kesurage/half-G/releases/download/continuous/half-G-android.apk"
 	}
 
 	private fun getGameLibDir(ctx: Context, packageName: String): String? {

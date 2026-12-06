@@ -749,6 +749,28 @@ qboolean SV_InitGame( qboolean silent )
 
 	if( !SV_LoadProgs( dllpath ))
 	{
+		// half-G translation layer: mods that ship only Windows game code
+		// (Gunman Chronicles, rewolf: dlls/gunman.dll, closed source, never
+		// ported) have no loadable library on Android. Retry once with the
+		// Half-Life library bundled into the APK instead of dying, so the
+		// singleplayer campaign boots with HL rules like upstream does for
+		// the mobile_hacks list (Game.kt passes -dll @hl there).
+		if( COM_StringEmpty( host.gamedll ))
+		{
+			string fallback;
+
+			COM_ResetLibraryError();
+			COM_GetCommonLibraryPath( LIBRARY_SERVER, fallback, sizeof( fallback ));
+			COM_GenerateServerLibraryPath( "hl", fallback, sizeof( fallback ));
+
+			if( SV_LoadProgs( fallback ))
+			{
+				Con_Reportf( "half-G: game library %s is not available, "
+					"falling back to %s\n", dllpath, fallback );
+				return true;
+			}
+		}
+
 		if( !silent )
 			Sys_Warn( "can't initialize %s: %s\n", dllpath, COM_GetLibraryError( ));
 		else

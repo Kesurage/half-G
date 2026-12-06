@@ -1,0 +1,107 @@
+name: half-G Android
+
+on:
+  push:
+    branches: [master, main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  SDL_VERSION: "2.32.10"
+
+jobs:
+  android-apk:
+    name: Signed APK (armv7 + arm64 + x86)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        submodules: recursive
+
+    # optional renderers, not checked out by default
+    - name: Checkout optional submodules
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        git submodule update --init --checkout 3rdparty/nanogl 3rdparty/gl4es/gl4es
+
+    - name: Install Java 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Materialize release keystore
+      env:
+        HALFG_KEYSTORE_B64: ${{ secrets.HALFG_KEYSTORE_B64 }}
+        HALFG_KEYSTORE_PASSWORD: ${{ secrets.HALFG_KEYSTORE_PASSWORD }}
+        HALFG_KEY_PASSWORD: ${{ secrets.HALFG_KEY_PASSWORD }}
+      run: |
+        echo "$HALFG_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/halfG-release.keystore"
+        echo "HALFG_KEYSTORE=$GITHUB_WORKSPACE/halfG-release.keystore" >> "$GITHUB_ENV"
+        echo "HALFG_KEY_ALIAS=halfG" >> "$GITHUB_ENV"
+
+    - name: Install Android SDK + NDK + deps (upstream recipe)
+      env:
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: bash scripts/gha/deps_android.sh
+
+    - name: Build signed release APK
+      env:
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: |
+        unset ANDROID_SDK_ROOT
+        export JAVA_HOME="$GITHUB_WORKSPACE/java"
+        export ANDROID_HOME="$GITHUB_WORKSPACE/sdk"
+        export PATH="$PATH:$JAVA_HOME/bin:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/tools/bin"
+        cd android
+        ./gradlew assembleHalfGRelease --no-daemon
+
+    - name: Also build the continuous (test-signed) APK
+      env:
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: |
+        unset ANDROID_SDK_ROOT
+        export JAVA_HOME="$GITHUB_WORKSPACE/java"
+        export ANDROID_HOME="$GITHUB_WORKSPACE/sdk"
+        export PATH="$PATH:$JAVA_HOME/bin:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/tools/bin"
+        cd android
+        ./gradlew assembleContinuous --no-daemon || true
+
+    - name: Collect artifacts
+      run: |
+        mkdir -p artifacts
+        cp android/app/build/outputs/apk/halfGRelease/app-halfGRelease.apk artifacts/half-G-android.apk
+        if [ -f android/app/build/outputs/apk/continuous/app-continuous.apk ]; then
+          cp android/app/build/outputs/apk/continuous/app-continuous.apk artifacts/half-G-android-test.apk
+        fi
+        ls -lh artifacts/
+
+    - name: Verify APK signature
+      env:
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: |
+        "$GITHUB_WORKSPACE/sdk/build-tools/36.0.0/apksigner" verify --print-certs artifacts/half-G-android.apk
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: half-G-android
+        path: artifacts/*
+
+    - name: Create/update GitHub release
+      if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: continuous
+      run: |
+        gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+        sleep 2
+        gh release create "$TAG" --title "half-G continuous" \
+          --notes "Automated build of the half-G fork (Xash3D FWGS + mod translation layer, Gunman Chronicles focus). Signed with the half-G release key. Target device: Infinix Hot 50 4G (Helio G100 / Mali-G57)." \
+          --prerelease artifacts/half-G-android.apk
+        if [ -f artifacts/half-G-android-test.apk ]; then
+          gh release upload "$TAG" artifacts/half-G-android-test.apk --clobber || true
+        fi

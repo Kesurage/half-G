@@ -72,9 +72,11 @@ GNU General Public License for more details.
 
 #define CVAR_GLCONFIG_DESCRIPTION	"enable or disable %s"
 
-#define DEFAULT_UPDATE_PAGE "https://github.com/FWGS/xash3d-fwgs/releases/latest"
+#define DEFAULT_UPDATE_PAGE "https://github.com/Kesurage/half-G/releases/latest"
 
-#define XASH_ENGINE_NAME "Xash3D FWGS"
+// half-G: Xash3D FWGS fork with a mod translation/compat layer, see
+// Documentation/half-G.md. The engine protocol and version stay upstream.
+#define XASH_ENGINE_NAME "half-G (Xash3D FWGS)"
 #define XASH_DEDICATED_SERVER_NAME "XashDS"
 #define XASH_VERSION        "0.21" // engine current version
 #define XASH_COMPAT_VERSION "0.99" // version we are based on
