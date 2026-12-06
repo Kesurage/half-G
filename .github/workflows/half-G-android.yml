@@ -47,6 +47,7 @@ jobs:
     - name: Install Android SDK + NDK + deps (upstream recipe)
       env:
         GITHUB_WORKSPACE: ${{ github.workspace }}
+        GH_CPU_OS: android
       run: bash scripts/gha/deps_android.sh
 
     - name: Build signed release APK
