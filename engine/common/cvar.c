@@ -563,8 +563,15 @@ void Cvar_RegisterVariable( convar_t *var )
 
 static qboolean Cvar_CanSet( const convar_t *cv )
 {
+	// half-G: replaying a config file (video/opengl.cfg) that we wrote
+	// ourselves earlier must not spam "X is read-only." — the stored value
+	// is identical anyway. Same for the legacy WinHL configs carried over
+	// from the game data.
 	if( FBitSet( cv->flags, FCVAR_READ_ONLY ))
 	{
+		if( host.apply_opengl_config )
+			return false; // silently keep the current (read-only) value
+
 		Con_Printf( "%s is read-only.\n", cv->name );
 		return false;
 	}

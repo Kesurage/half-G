@@ -15,7 +15,7 @@ extensions.configure<ApplicationExtension> {
 
 	defaultConfig {
 		applicationId = "su.xash.engine"
-		versionName = "1.0.0-halfG-" + getGitHash()
+		versionName = "1.0.1-halfG-" + getGitHash()
 		versionCode = getBuildNum()
 		minSdk = 21
 		targetSdk = 35

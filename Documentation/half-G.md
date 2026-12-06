@@ -57,12 +57,49 @@ engine fallback from §1 remains as the safety net for everything else.
   lineage visible. `XASH_VERSION` and `XASH_COMPAT_VERSION` untouched.
 * `DEFAULT_UPDATE_PAGE`, `AppUpdater` and `Game.kt` download URLs point
   to `Kesurage/half-G` releases.
-* `versionName` → `1.0.0-halfG-<git>`; gradle project renamed to
+* `versionName` → `1.0.1-halfG-<git>`; gradle project renamed to
   `half-G`. Application ID / namespace stay `su.xash.engine` on purpose:
   the launcher intent protocol (`su.xash.engine.MOD` action, launch
   extras) that other mod launchers rely on is preserved.
 * Launcher icon: upstream glyph with half-G brand colors (teal), all
   densities, adaptive icon included.
+
+## 3a. Mobile renderer defaults (added in 1.0.1)
+
+**File:** `engine/client/dll_int/ref_common.c`.
+
+**Problem (seen in the first device log, Infinix Hot 50 4G / Mali-G57).
+** On Android the renderer candidate list started with `gles1`
+(NanoGL, fixed-function GLES1 emulation) so every fresh install used
+it. Modern Mali drivers emulate GLES1 poorly: this was the main source
+of the visual glitches, and it's slower than the shader-based paths
+bundled in the same APK.
+
+**Change.** On `XASH_MOBILE_PLATFORM` the candidate order becomes
+`gles3compat` → `gl4es` → `gl` → `gles1` → `gles2` → `soft`, and an
+empty `r_refdll` defaults to `gles3compat` (persisted to `video.cfg` on
+first run, so the choice is sticky). Users can still override with
+`-ref <name>` or `r_refdll`. Desktop order is unchanged. `gl4es` remains
+the automatic fallback if GLES3 context creation fails.
+
+## 3b. Console noise fixes (added in 1.0.1)
+
+* `engine/common/cmd.c`: commands with the `sk_` prefix and the WinHL-era
+  `s_refgain` / `s_refdelay` / `s_occfactor` / `s_verbwet` /
+  `s_distance` / `sv_language` cvars are consumed silently when not
+  registered — Gunman's `skill.cfg` sets ~190 of them against the HL
+  fallback library and each printed a warning at startup. Other unknown
+  commands now only warn when `host_developer` is on.
+* `engine/common/cvar.c`: during config replay (`apply_opengl_config`)
+  read-only cvars keep their value silently — kills the recurring
+  `gl_round_down is read-only.` line.
+* `engine/server/sv_game.c`: the optional FWGS physics-API message is
+  `Con_DPrintf` now; stock game libraries never export it.
+* `3rdparty/mainui`: missing *mod* translation dictionaries no longer
+  warn (standard dictionaries still report); an empty
+  `resource/mainui_english.txt` ships in the APK assets so the menu
+  localization resolves even when the game data has no
+  `resource/mainui_english.txt` of its own.
 
 ## 4. Research notes: Gunman Chronicles game code availability
 
@@ -104,3 +141,6 @@ Recorded so nobody re-researches this from scratch:
   limitation.
 * Only Android is affected by the fork's changes; other platforms keep
   byte-identical upstream behaviour except `XASH_ENGINE_NAME` branding.
+* The sk_* values Gunman's skill.cfg tries to set are ignored rather than
+  emulated: they exist only inside gunman.dll, so difficulty levels run at
+  Half-Life defaults.

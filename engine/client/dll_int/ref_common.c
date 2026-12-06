@@ -41,6 +41,16 @@ CVAR_DEFINE_AUTO( gl_msaa_samples, "0", FCVAR_GLCONFIG, "samples number for mult
 CVAR_DEFINE_AUTO( gl_clear, "0", FCVAR_ARCHIVE, "clearing screen after each frame" );
 CVAR_DEFINE_AUTO( r_showtree, "0", FCVAR_ARCHIVE, "build the graph of visible BSP tree" );
 static CVAR_DEFINE_AUTO( r_refdll, "", FCVAR_RENDERINFO, "choose renderer implementation, if supported" );
+// half-G: preferred renderer on mobile GPUs. Old fixed-function GLES1 emulation
+// (NanoGL) is the main source of visual glitches on modern Mali/Adreno drivers,
+// while gles3compat (gl2_shim) renders through real GLES3 shaders and is both
+// faster and more correct there. gl4es stays as a fallback, gles1 is the last
+// resort.
+#if XASH_MOBILE_PLATFORM
+#define HALFG_PREFERRED_REFDLL "gles3compat"
+#else
+#define HALFG_PREFERRED_REFDLL ""
+#endif
 static CVAR_DEFINE_AUTO( r_refdll_loaded, "", FCVAR_READ_ONLY, "currently loaded renderer" );
 static CVAR_DEFINE_AUTO( r_pvs_radius, "0.1", FCVAR_ARCHIVE, "increase amount of potentially visible leaves by this radius" );
 
@@ -690,8 +700,17 @@ static void SetFullscreenModeFromCommandLine( void )
 static void R_CollectRendererNames( void )
 {
 	// ordering is important!
+	// half-G: on mobile, prefer gles3compat first, then gl4es, then legacy
+	// NanoGL. Upstream order was gl, gles1, gles2, gl4es, gles3compat which
+	// made every first launch pick the buggy GLES1 emulation on Android.
 	static const char *short_names[] =
 	{
+#if XASH_REF_GLES3COMPAT_ENABLED && ( XASH_MOBILE_PLATFORM )
+		"gles3compat",
+#endif
+#if XASH_REF_GL4ES_ENABLED && ( XASH_MOBILE_PLATFORM )
+		"gl4es",
+#endif
 #if XASH_REF_GL_ENABLED
 		"gl",
 #endif
@@ -701,11 +720,11 @@ static void R_CollectRendererNames( void )
 #if XASH_REF_GLWES_ENABLED
 		"gles2",
 #endif
-#if XASH_REF_GL4ES_ENABLED
-		"gl4es",
-#endif
-#if XASH_REF_GLES3COMPAT_ENABLED
+#if XASH_REF_GLES3COMPAT_ENABLED && !( XASH_MOBILE_PLATFORM )
 		"gles3compat",
+#endif
+#if XASH_REF_GL4ES_ENABLED && !( XASH_MOBILE_PLATFORM )
+		"gl4es",
 #endif
 #if XASH_REF_SOFT_ENABLED
 		"soft",
@@ -715,6 +734,12 @@ static void R_CollectRendererNames( void )
 	// ordering is important here too!
 	static const char *long_names[ARRAYSIZE( short_names )] =
 	{
+#if XASH_REF_GLES3COMPAT_ENABLED && ( XASH_MOBILE_PLATFORM )
+		"GLES3 (gl2_shim)",
+#endif
+#if XASH_REF_GL4ES_ENABLED && ( XASH_MOBILE_PLATFORM )
+		"GL4ES",
+#endif
 #if XASH_REF_GL_ENABLED
 		"OpenGL",
 #endif
@@ -724,11 +749,11 @@ static void R_CollectRendererNames( void )
 #if XASH_REF_GLWES_ENABLED
 		"GLES2 (gl-wes-v2)",
 #endif
-#if XASH_REF_GL4ES_ENABLED
-		"GL4ES",
-#endif
-#if XASH_REF_GLES3COMPAT_ENABLED
+#if XASH_REF_GLES3COMPAT_ENABLED && !( XASH_MOBILE_PLATFORM )
 		"GLES3 (gl2_shim)",
+#endif
+#if XASH_REF_GL4ES_ENABLED && !( XASH_MOBILE_PLATFORM )
+		"GL4ES",
 #endif
 #if XASH_REF_SOFT_ENABLED
 		"Software",
@@ -791,6 +816,15 @@ qboolean R_Init( void )
 	SetFullscreenModeFromCommandLine();
 
 	R_CollectRendererNames();
+
+	// half-G: default the mobile renderer list to our preferred GLES3
+	// implementation, unless the user already made a choice (video.cfg) or
+	// the command line asks for something specific. This is what makes the
+	// renderer change sticky across restarts.
+	if( COM_StringEmptyOrNULL( r_refdll.string ) )
+	{
+		Q_strncpy( requested_cvar, HALFG_PREFERRED_REFDLL, sizeof( requested_cvar ));
+	}
 
 	// Priority:
 	// 1. Command line `-ref` argument.

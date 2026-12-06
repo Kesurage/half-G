@@ -958,7 +958,24 @@ static void Cmd_ExecuteStringWithPrivilegeCheck( const char *text, qboolean isPr
 	else
 #endif // XASH_DEDICATED
 	{
-		Con_Printf( S_WARN "Unknown command \"%s\"\n", Cmd_Argv( 0 ) );
+		// half-G: legacy game configs (Gunman skill.cfg, WinHL sound cvars,
+		// sv_language) reference variables that only their original Windows
+		// DLLs registered. The HL fallback library doesn't have them, so
+		// replaying those files produced a wall of "Unknown command"
+		// warnings on every start. Consume them silently instead; devs can
+		// still see them with -dev.
+		const char *cmdname = Cmd_Argv( 0 );
+
+		if( !Q_strnicmp( cmdname, "sk_", 3 ))
+			return; // mod skill variables
+
+		if( !Q_strcmp( cmdname, "s_refgain" ) || !Q_strcmp( cmdname, "s_refdelay" )
+			|| !Q_strcmp( cmdname, "s_occfactor" ) || !Q_strcmp( cmdname, "s_verbwet" )
+			|| !Q_strcmp( cmdname, "s_distance" ) || !Q_strcmp( cmdname, "sv_language" ))
+			return; // WinHL-era cvars not present in Xash
+
+		if( host_developer.value )
+			Con_DPrintf( S_WARN "Unknown command \"%s\"\n", cmdname );
 	}
 }
 

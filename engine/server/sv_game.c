@@ -5314,7 +5314,10 @@ qboolean SV_LoadProgs( const char *name )
 
 	if( !SV_InitPhysicsAPI( ))
 	{
-		Con_Printf( S_WARN "%s: couldn't get physics API\n", __func__ );
+		// half-G: the physics API is an optional FWGS extension; stock game
+		// libraries (and the HL fallback used for Gunman) never export it,
+		// so only developers need to hear about it.
+		Con_DPrintf( S_WARN "%s: couldn't get physics API\n", __func__ );
 	}
 
 	// grab function SV_SaveGameComment
