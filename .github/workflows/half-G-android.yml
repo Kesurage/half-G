@@ -50,6 +50,31 @@ jobs:
         GH_CPU_OS: android
       run: bash scripts/gha/deps_android.sh
 
+    - name: Build Prava compat game library (SOHL) and stage into jniLibs
+      env:
+        GITHUB_WORKSPACE: ${{ github.workspace }}
+      run: |
+        git clone --depth 1 https://github.com/Kesurage/hlsdk-prava.git hlsdk-prava
+        wget -q https://dl.google.com/android/repository/android-ndk-r29-linux.zip
+        unzip -q android-ndk-r29-linux.zip && rm android-ndk-r29-linux.zip
+        mv android-ndk-r29 ndk29
+        cd hlsdk-prava
+        for ABI in arm64-v8a armeabi-v7a; do
+          cmake -B "build-$ABI" -GNinja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/ndk29/build/cmake/android.toolchain.cmake" \
+            -DANDROID_PLATFORM=21 -DANDROID_ABI="$ABI" \
+            -D64BIT=ON -DGOLDSOURCE_SUPPORT=OFF -DBUILD_CLIENT=OFF \
+            -DCMAKE_INSTALL_PREFIX="$PWD/out" .
+          cmake --build "build-$ABI" --target install
+        done
+        find out -name '*.so' -exec ls -la {} \;
+        mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a" \
+                 "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a"
+        cp out/Prava/dlls/*arm64*.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/" 2>/dev/null || true
+        cp out/Prava/dlls/*armv7*.so "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/armeabi-v7a/" 2>/dev/null || true
+        ls -la "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/"*/
+
     - name: Build signed release APK
       env:
         GITHUB_WORKSPACE: ${{ github.workspace }}
@@ -97,16 +122,33 @@ jobs:
         name: half-G-android
         path: artifacts/*
 
-    - name: Create/update GitHub release
+    - name: Create GitHub release (continuous or versioned)
       if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        TAG: continuous
+        VERSION: v1.1.0
       run: |
+        # versioned release on tag pushes and workflow_dispatch, continuous otherwise
+        if [ "$GITHUB_REF_TYPE" = "tag" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          TAG="$VERSION"
+        else
+          TAG=continuous
+        fi
+        if [ "$TAG" = "$VERSION" ]; then
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/half-G-android.apk artifacts/half-G-android-test.apk --clobber || true
+          else
+            gh release create "$TAG" --title "half-G $VERSION" \
+              --notes "half-G $VERSION: Prava (The Last Goodbye) now runs with its own Android game library — Spirit-of-Half-Life 1.2 compat build with prop_static, trigger_videoplayer, env_elight and player_freeze, bundled in the APK. Fixes: GLES GL_INVALID_ENUM texture uploads, cutscene video while connected, versioned releases. Signed with the half-G release key. Target device: Infinix Hot 50 4G (Helio G100 / Mali-G57)." \
+              artifacts/half-G-android.apk
+            [ -f artifacts/half-G-android-test.apk ] && gh release upload "$TAG" artifacts/half-G-android-test.apk --clobber || true
+          fi
+          exit 0
+        fi
         gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
         sleep 2
         gh release create "$TAG" --title "half-G continuous" \
-          --notes "Automated build of the half-G fork (Xash3D FWGS + mod translation layer, Gunman Chronicles focus). Signed with the half-G release key. Target device: Infinix Hot 50 4G (Helio G100 / Mali-G57)." \
+          --notes "Automated build of the half-G fork. Includes the Prava SOHL compat game library. Signed with the half-G release key." \
           --prerelease artifacts/half-G-android.apk
         if [ -f artifacts/half-G-android-test.apk ]; then
           gh release upload "$TAG" artifacts/half-G-android-test.apk --clobber || true
