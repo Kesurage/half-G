@@ -220,6 +220,15 @@ static const dllfunc_t texturecompressionfuncs[] MAYBE_UNUSED =
 { GL_CALL( glGetCompressedTexImage ) },
 };
 
+// half-G: core ES2/ES3 compressed uploads; no extension string exists for
+// these (they're core), so bind them through a dummy check with NULL name
+// handling — see GL_InitExtensionsGLES below.
+static const dllfunc_t escompressedfuncs[] MAYBE_UNUSED =
+{
+{ GL_CALL( glCompressedTexImage2D ) },
+{ GL_CALL( glCompressedTexSubImage2D ) },
+};
+
 static const dllfunc_t vbofuncs[] =
 {
 { GL_CALL( glBindBufferARB ) },
@@ -799,6 +808,18 @@ static void GL_InitExtensionsGLES( void )
 	glConfig.wrapper = GLES_WRAPPER_NONE;
 #else
 	#error "unknown gles wrapper"
+#endif
+
+	// half-G: bind the core ES2/ES3 compressed-texture entry points before
+	// the extension loop. They are core (not extension) functions, so no
+	// GL_CheckExtension probe is possible or needed; if the context can't
+	// provide them the pointers stay NULL and BCn uploads are skipped.
+#if !XASH_GL_STATIC
+	for( size_t i = 0; i < ARRAYSIZE( escompressedfuncs ); i++ )
+	{
+		void *f = GL_GetProcAddress( escompressedfuncs[i].name );
+		*( escompressedfuncs[i].func ) = f;
+	}
 #endif
 
 	glConfig.hardware_type = GLHW_GENERIC;

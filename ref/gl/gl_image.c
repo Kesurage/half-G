@@ -918,27 +918,37 @@ static void GL_TextureImageCompressed( gl_texture_t *tex, GLint side, GLint leve
 		else pglCompressedTexImage2DARB( tex->target, level, tex->format, width, height, 0, size, data );
 	}
 #else
-	// half-G: GLES(2/3) exposes glCompressedTexImage2D/SubImage2D natively
-	// (BC1-3 via GL_EXT_texture_compression_s3tc / ETC / ASTC depending on
-	// driver), but not the 1D/3D/array entry points. Uploading 2D and
-	// cubemap faces was previously a no-op here, so DDS textures in mods
-	// silently ended up blank on Android. Only S3TC/BPTC formats reach this
-	// function when the driver advertised compression support.
-	if( tex->target == GL_TEXTURE_CUBE_MAP_ARB )
+	// half-G: GLES(2/3) exposes glCompressedTexImage2D/SubImage2D as core
+	// functions (bound at init from the context, see GL_InitExtensionsGLES).
+	// Uploading 2D and cubemap faces was previously a no-op here, so
+	// DDS/BCn textures in mods silently ended up blank on Android.
+	// Only S3TC/BPTC formats reach this function when the driver advertised
+	// decoding support (IL_DDS_HARDWARE gating in gl_opengl.c).
+#if !XASH_GL_STATIC
+	if( !pglCompressedTexImage2D )
 	{
-		if( subImage ) pglCompressedTexSubImage2DARB( cubeTarget + side, level, 0, 0, width, height, tex->format, size, data );
-		else pglCompressedTexImage2DARB( cubeTarget + side, level, tex->format, width, height, 0, size, data );
+		// no core compressed upload in this context (e.g. GLES1 wrapper)
+		gEngfuncs.Con_Reportf( "%s: no compressed upload entry point, skipping %s\n", __func__, tex->name );
+	}
+	else if( tex->target == GL_TEXTURE_CUBE_MAP_ARB )
+	{
+		if( subImage ) pglCompressedTexSubImage2D( cubeTarget + side, level, 0, 0, width, height, tex->format, size, data );
+		else pglCompressedTexImage2D( cubeTarget + side, level, tex->format, width, height, 0, size, data );
 	}
 	else if( tex->target == GL_TEXTURE_2D )
 	{
-		if( subImage ) pglCompressedTexSubImage2DARB( tex->target, level, 0, 0, width, height, tex->format, size, data );
-		else pglCompressedTexImage2DARB( tex->target, level, tex->format, width, height, 0, size, data );
+		if( subImage ) pglCompressedTexSubImage2D( tex->target, level, 0, 0, width, height, tex->format, size, data );
+		else pglCompressedTexImage2D( tex->target, level, tex->format, width, height, 0, size, data );
 	}
 	else
 	{
 		gEngfuncs.Con_Reportf( "%s: skipping compressed upload to unsupported target %s\n",
 			__func__, GL_TargetToString( tex->target ));
 	}
+#else
+	// static wrapper build (NanoGL): no compressed upload support
+	gEngfuncs.Con_Reportf( "%s: compressed upload unsupported in wrapper build, skipping %s\n", __func__, tex->name );
+#endif
 #endif
 }
 
