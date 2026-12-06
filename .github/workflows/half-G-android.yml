@@ -53,6 +53,10 @@ jobs:
     - name: Build signed release APK
       env:
         GITHUB_WORKSPACE: ${{ github.workspace }}
+        HALFG_KEYSTORE: ${{ github.workspace }}/halfG-release.keystore
+        HALFG_KEY_ALIAS: halfG
+        HALFG_KEYSTORE_PASSWORD: ${{ secrets.HALFG_KEYSTORE_PASSWORD }}
+        HALFG_KEY_PASSWORD: ${{ secrets.HALFG_KEY_PASSWORD }}
       run: |
         unset ANDROID_SDK_ROOT
         export JAVA_HOME="$GITHUB_WORKSPACE/java"
