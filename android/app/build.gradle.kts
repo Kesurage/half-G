@@ -75,7 +75,7 @@ extensions.configure<ApplicationExtension> {
 			if (keystore != null) {
 				storeFile = File(keystore)
 				storePassword = System.getenv("HALFG_KEYSTORE_PASSWORD")
-				keyAlias = System.getenv("HALFG_KEY_ALIAS") ?: "halfG"
+				keyAlias = System.getenv("HALFG_KEY_ALIAS") ?: "halfg"
 				keyPassword = System.getenv("HALFG_KEY_PASSWORD")
 			}
 		}

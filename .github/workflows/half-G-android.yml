@@ -42,7 +42,7 @@ jobs:
       run: |
         echo "$HALFG_KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/halfG-release.keystore"
         echo "HALFG_KEYSTORE=$GITHUB_WORKSPACE/halfG-release.keystore" >> "$GITHUB_ENV"
-        echo "HALFG_KEY_ALIAS=halfG" >> "$GITHUB_ENV"
+        echo "HALFG_KEY_ALIAS=halfg" >> "$GITHUB_ENV"
 
     - name: Install Android SDK + NDK + deps (upstream recipe)
       env:
@@ -54,7 +54,7 @@ jobs:
       env:
         GITHUB_WORKSPACE: ${{ github.workspace }}
         HALFG_KEYSTORE: ${{ github.workspace }}/halfG-release.keystore
-        HALFG_KEY_ALIAS: halfG
+        HALFG_KEY_ALIAS: halfg
         HALFG_KEYSTORE_PASSWORD: ${{ secrets.HALFG_KEYSTORE_PASSWORD }}
         HALFG_KEY_PASSWORD: ${{ secrets.HALFG_KEY_PASSWORD }}
       run: |
