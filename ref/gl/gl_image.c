@@ -645,7 +645,6 @@ static void GL_SetTextureFormat( gl_texture_t *tex, pixformat_t format, int chan
 #else
 		switch( GL_CalcTextureSamples( channelMask ))
 		{
-		{
 		case 1:
 			if( FBitSet( tex->flags, TF_ALPHACONTRAST ))
 				tex->format = GL_INTENSITY8;
