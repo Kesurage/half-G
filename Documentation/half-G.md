@@ -239,3 +239,38 @@ Mali-G57 and left the checkerboard texture unusable. Color data now
 uploads as unsized `GL_RGBA`, grayscale as unsized `GL_LUMINANCE`. The
 device log that surfaced this (`fc0ae73` build) predates the fix; current
 builds print nothing at that spot.
+
+## 9. GLES texture-upload pairs, take two (v1.1.1)
+
+**Problem (device log, f4f9b01 build).** Every single texture upload
+printed `GL_INVALID_OPERATION while uploading …` — fonts (UI/VGUI mess),
+sprites, touch-button textures, WAD world textures, models. The §8 fix
+picked the *internal* format from the channel count, but ES drivers
+validate the whole (internalformat, format, type) triple against the spec
+table: RGB data with an RGBA internal format is rejected, BGRA data with
+an RGBA internal format is rejected, LUMINANCE data with a
+LUMINANCE_ALPHA internal format is rejected. Reproduced deterministically
+on ANGLE/SwiftShader (the local strict-ES test rig in
+`scripts/test_gles_angle.c`): every non-alpha sprite and WAD texture hit
+an invalid pair.
+
+**Fix (three parts, all validated against ANGLE with zero failures):**
+
+1. `ref/gl/gl_image.c` `GL_SetTextureFormat`: the ES branch now derives
+   the internal format from the *data* layout (`Image_GetPFDesc(type)->rawformat`):
+   RGBA data → `GL_RGBA`, BGR → `GL_RGB`, LUMINANCE → `GL_LUMINANCE`.
+2. `ref/gl/gl_image.c` `GL_TextureImageRAW`: BGRA/BGR pixel data is
+   repacked to RGBA in place (swizzle) before upload; LUMINANCE data that
+   ends up with a `GL_LUMINANCE_ALPHA` internal format (2-channel images)
+   is expanded to LA in a temp buffer. The uploaded triple is always
+   spec-legal.
+3. `ref/gl/gl2_shim/gl2_shim.c` `GL2_TexImage2D`: the shim no longer
+   blindly rewrites every legacy internal format to GL_RGBA (that *made*
+   the pair invalid for RGB data). It rewrites only genuinely invalid
+   pairs, and `GL_RGB` data with a `GL_RGB` internal format now passes
+   through untouched.
+
+**Result:** all texture classes from the device log (RGBA fonts, BGRA
+BMP-sourced, BGR sprites/WAD, luminance) upload without a single GL
+error; UI, world textures, sprites and model skins are expected to render
+correctly.

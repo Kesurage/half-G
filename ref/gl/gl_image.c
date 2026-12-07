@@ -629,17 +629,26 @@ static void GL_SetTextureFormat( gl_texture_t *tex, pixformat_t format, int chan
 		int	bits = gpGlobals->desktopBitsPixel;
 
 #if XASH_GLES && !XASH_GL4ES
-		// half-G: ES drivers only accept internal/format pairs from the ES
-		// spec table. Desktop-only combos like a GL_RGB internal format fed
-		// with GL_RGBA data, or sized GL_LUMINANCE8/GL_INTENSITY8, raise
-		// GL_INVALID_ENUM (seen uploading *default on Mali-G57 GLES 3.2,
-		// which also leaves the builtin checkerboard unusable). Use RGBA
-		// for color data (the upload path already feeds GL_RGBA +
-		// UNSIGNED_BYTE) and unsized luminance formats for grayscale.
-		switch( GL_CalcTextureSamples( channelMask ))
+		// half-G: ES drivers validate the (internalformat, format, type)
+		// triple against the ES spec table and reject mismatches with
+		// GL_INVALID_OPERATION / GL_INVALID_ENUM (verified on Mali-G57
+		// GLES 3.2 and reproduced on ANGLE): RGB/BGR data with an RGBA
+		// internal format fails, BGRA data with an RGBA internal format
+		// fails, LUMINANCE data with a LUMINANCE_ALPHA internal format
+		// fails. The internal format must therefore follow the *data*
+		// layout (pic->type), not the channel mask: only RGBA data may
+		// use the RGBA internal format, RGB data the RGB internal format,
+		// LUMINANCE data the LUMINANCE internal format. Sized desktop
+		// formats (GL_RGB8, GL_LUMINANCE8...) are also out: only unsized
+		// formats make valid pairs with every driver.
+		const rawformat_t rawformat = gEngfuncs.Image_GetPFDesc( format )->rawformat;
+
+		switch( rawformat )
 		{
-		case 1: tex->format = GL_LUMINANCE; break;
-		case 2: tex->format = GL_LUMINANCE_ALPHA; break;
+		case RF_RGBA: tex->format = GL_RGBA; break;
+		case RF_BGRA: tex->format = GL_RGBA; break; // ES rejects BGRA upload pairs; repacked below
+		case RF_BGR:  tex->format = GL_RGB; break;
+		case RF_LUMINANCE: tex->format = GL_LUMINANCE; break;
 		default: tex->format = GL_RGBA; break;
 		}
 #else
@@ -831,6 +840,8 @@ static void GL_BuildMipMap( byte *in, int srcWidth, int srcHeight, int srcDepth,
 	}
 }
 
+static void GL_CheckTexImageError( gl_texture_t *tex ); // half-G: used by GL_TextureImageRAW below
+
 static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLint width, GLint height, GLint depth, GLint type, const void *data )
 {
 	const GLuint cubeTarget = GL_TEXTURE_CUBE_MAP_POSITIVE_X_ARB;
@@ -858,6 +869,54 @@ static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLin
 	case RF_COMPRESSED:
 		break;
 	}
+
+#if XASH_GLES && !XASH_GL4ES
+	// half-G: ES drivers reject BGRA/BGR upload pairs (GL_INVALID_OPERATION,
+	// verified on Mali-G57 and reproduced on ANGLE) and mismatched
+	// internalformat/format pairs in general. Repack BGRA/BGR data into RGBA
+	// so the (GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE) triple is always spec-
+	// legal, and never let a LUMINANCE_ALPHA internal format meet LUMINANCE
+	// data (there is no RF_LUMINANCE_ALPHA rawformat, so 2-channel images
+	// can't be fed correctly — expand them to LUMINANCE_ALPHA here).
+	if( data != NULL && dataType == GL_UNSIGNED_BYTE && !FBitSet( tex->flags, TF_DEPTHMAP ))
+	{
+		if( inFormat == GL_BGRA || inFormat == GL_BGR )
+		{
+			// repack BGR(A) -> RGBA in place (same pixel size)
+			byte *pixels = (byte *)data;
+			const size_t pixelSize = ( rawformat == RF_BGRA ) ? 4 : 3;
+
+			for( size_t i = 0, n = (size_t)width * height * depth; i < n; i++ )
+			{
+				const byte tmp = pixels[i * pixelSize + 2];
+				pixels[i * pixelSize + 2] = pixels[i * pixelSize + 0];
+				pixels[i * pixelSize + 0] = tmp;
+			}
+
+			inFormat = GL_RGBA;
+			if( tex->format == GL_RGB )
+				tex->format = GL_RGBA;
+		}
+		else if( inFormat == GL_LUMINANCE && tex->format == GL_LUMINANCE_ALPHA )
+		{
+			// expand LUMINANCE -> LUMINANCE_ALPHA in a temp buffer
+			const size_t n = (size_t)width * height * depth;
+			byte *expanded = (byte *)Mem_Malloc( r_temppool, n * 2 );
+
+			for( size_t i = 0; i < n; i++ )
+			{
+				expanded[i * 2 + 0] = ((const byte *)data)[i];
+				expanded[i * 2 + 1] = 255;
+			}
+
+			// upload from the expanded buffer, then free it below
+			pglTexImage2D( tex->target, level, tex->format, width, height, 0, GL_LUMINANCE_ALPHA, dataType, expanded );
+			Mem_Free( expanded );
+			GL_CheckTexImageError( tex );
+			return;
+		}
+	}
+#endif // XASH_GLES && !XASH_GL4ES
 
 	if( FBitSet( tex->flags, TF_ARB_16BIT ))
 		dataType = GL_HALF_FLOAT_ARB;

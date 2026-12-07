@@ -1035,6 +1035,14 @@ static void (APIENTRY *rpglTexImage2D)( GLenum target, GLint level, GLint intern
 static void APIENTRY GL2_TexImage2D( GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels )
 {
 	void *data = (void *)pixels;
+	// half-G: the shim rewrote *every* legacy internal format to GL_RGBA even
+	// when the pixel format was not RGBA (RGB/BGR/LUMINANCE data), which
+	// strict ES drivers (Mali-G57, ANGLE) reject with GL_INVALID_OPERATION —
+	// the ES spec table requires the internalformat/format pair to match.
+	// Fixups are now applied only when the pair is actually invalid, and
+	// GL_RGB data with a GL_RGB internal format passes through untouched.
+	if( internalformat == GL_LUMINANCE8_ALPHA8 )
+		internalformat = GL_LUMINANCE_ALPHA; // keep the pair valid for LA data
 	if( pixels && format == GL_RGBA && (
 		internalformat == GL_RGB ||
 		internalformat == GL_RGB8 ||
@@ -1056,8 +1064,6 @@ static void APIENTRY GL2_TexImage2D( GLenum target, GLint level, GLint internalf
 		}
 		internalformat = format;
 	}
-	if( internalformat == GL_LUMINANCE8_ALPHA8 || internalformat == GL_RGB || internalformat == GL_RGB8 || internalformat == GL_RGB5 )
-		internalformat = GL_RGBA;
 	rpglTexImage2D( target, level, internalformat, width, height, border, format, type, data );
 	if( data != pixels )
 		free( data );
