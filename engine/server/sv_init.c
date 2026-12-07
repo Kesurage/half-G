@@ -774,7 +774,7 @@ qboolean SV_InitGame( qboolean silent )
 				string cand, fallback;
 
 				Q_strncpy( cand, cands[i], sizeof( cand ));
-				Q_strlwr( cand ); // Android library names are lowercase
+				Q_strnlwr( cand, cand, sizeof( cand )); // Android library names are lowercase
 
 				COM_ResetLibraryError();
 				COM_GetCommonLibraryPath( LIBRARY_SERVER, fallback, sizeof( fallback ));
