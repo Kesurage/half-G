@@ -641,16 +641,19 @@ static void GL_SetTextureFormat( gl_texture_t *tex, pixformat_t format, int chan
 		// LUMINANCE data the LUMINANCE internal format. Sized desktop
 		// formats (GL_RGB8, GL_LUMINANCE8...) are also out: only unsized
 		// formats make valid pairs with every driver.
-		const rawformat_t rawformat = gEngfuncs.Image_GetPFDesc( format )->rawformat;
-
-		switch( rawformat )
-		{
-		case RF_RGBA: tex->format = GL_RGBA; break;
-		case RF_BGRA: tex->format = GL_RGBA; break; // ES rejects BGRA upload pairs; repacked below
-		case RF_BGR:  tex->format = GL_RGB; break;
-		case RF_LUMINANCE: tex->format = GL_LUMINANCE; break;
-		default: tex->format = GL_RGBA; break;
-		}
+		// HOWEVER: the gles3compat renderer runs on an ES 3.x context, and
+		// the ES 3 core spec (table 3.2) REMOVED the unsized LUMINANCE /
+		// LUMINANCE_ALPHA / GL_RGB / GL_ALPHA combos that ES 1.x allowed.
+		// Uploading with GL_LUMINANCE on a GLES 3.2 context returns
+		// GL_INVALID_OPERATION (seen on Mali-G57 for exactly the two
+		// 8-bit greyscale textures: the loading TGA and the qfont .fnt),
+		// and GL_RGB is equally invalid on ES 3.2. The only always-valid
+		// unsized combo is (GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE). So on ES
+		// the data is repacked to RGBA once (GL_TextureImageRAW) and the
+		// internal format is always GL_RGBA: LUMINANCE pixels are expanded
+		// to RGBA with alpha 255 (luminance semantics = rgb all equal, so
+		// MODULATE/REPLACE shader math is unchanged), RGB gets alpha 255.
+		tex->format = GL_RGBA;
 #else
 		switch( GL_CalcTextureSamples( channelMask ))
 		{
@@ -871,26 +874,29 @@ static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLin
 	}
 
 #if XASH_GLES && !XASH_GL4ES
-	// half-G: ES drivers reject BGRA/BGR upload pairs (GL_INVALID_OPERATION,
-	// verified on Mali-G57 and reproduced on ANGLE) and mismatched
-	// internalformat/format pairs in general. Repack BGRA/BGR data into RGBA
-	// so the (GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE) triple is always spec-
-	// legal. This must be done at every mip level, on a COPY of the level
-	// data, and only once per level:
+	// half-G: the gles3compat renderer runs on an ES 3.x context where the
+	// only always-valid unsized upload triple is (GL_RGBA, GL_RGBA,
+	// GL_UNSIGNED_BYTE) — ES 3 removed the LUMINANCE/RGB unsized combos.
+	// So every RAW upload here is repacked into RGBA on a per-level COPY:
+	//  - BGRA/BGR data is swizzled to RGBA;
+	//  - LUMINANCE data is expanded to RGBA with alpha 255 (shader math is
+	//    unchanged: MODULATE multiplies equal rgb channels);
+	//  - RGB data gains alpha 255.
+	// It must be done at every mip level, on a copy of the level data, and
+	// only once per level:
 	//  - on a copy, because the caller reuses its buffer to build the next
 	//    mip level (an in-place swap would be applied twice to the same
 	//    pixels and corrupt every level below the first, seen as wrong
 	//    colors on menu icons at distance);
 	//  - per level, because each GL_TextureImageRAW call gets a fresh
 	//    (unsafed) pointer from the mip chain.
-	// LUMINANCE data never pairs with a LUMINANCE_ALPHA internal format
-	// here (GL_SetTextureFormat follows the raw format), so no expansion
-	// is needed.
 	if( data != NULL && !FBitSet( tex->flags, TF_DEPTHMAP )
 	    && !FBitSet( tex->flags, TF_ARB_16BIT ) && !FBitSet( tex->flags, TF_ARB_FLOAT )
-	    && ( inFormat == GL_BGRA || inFormat == GL_BGR ))
+	    && ( inFormat == GL_BGRA || inFormat == GL_BGR || inFormat == GL_RGB || inFormat == GL_LUMINANCE ))
 	{
-		const size_t pixelSize = ( rawformat == RF_BGRA ) ? 4 : 3;
+		const size_t pixelSize = ( inFormat == GL_BGRA ) ? 4
+			: ( inFormat == GL_BGR || inFormat == GL_RGB ) ? 3
+			: 1; // GL_LUMINANCE
 		const size_t n = (size_t)width * height * depth;
 		byte *expanded = (byte *)Mem_Malloc( r_temppool, n * 4 );
 
@@ -899,24 +905,31 @@ static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLin
 			const byte *src = &((const byte *)data)[i * pixelSize];
 			byte *dst = &expanded[i * 4];
 
-			if( pixelSize == 4 )
+			if( inFormat == GL_BGRA )
 			{
 				dst[0] = src[2]; // B -> R
 				dst[1] = src[1]; // G
 				dst[2] = src[0]; // R -> B
 				dst[3] = src[3]; // A
 			}
-			else
+			else if( inFormat == GL_BGR || inFormat == GL_RGB )
 			{
+				// data arrives as BGR (engine RGB_24 is stored BGR-side first
+				// by the loaders); GL_BGR and GL_RGB data take the same path
 				dst[0] = src[2];
 				dst[1] = src[1];
 				dst[2] = src[0];
 				dst[3] = 255;
 			}
+			else // GL_LUMINANCE
+			{
+				dst[0] = dst[1] = dst[2] = src[0];
+				dst[3] = 255;
+			}
 		}
 
 		inFormat = GL_RGBA;
-		tex->format = GL_RGBA; // BGRA/BGR can't keep the RGB internal format: the data is RGBA now
+		tex->format = GL_RGBA; // data is RGBA now
 
 		GL_UploadRAWLevel( tex, side, level, width, height, depth, expanded, inFormat, subImage, cubeTarget );
 		Mem_Free( expanded );

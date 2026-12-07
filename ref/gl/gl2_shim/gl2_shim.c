@@ -1042,12 +1042,47 @@ static void (APIENTRY *rpglTexImage2D)( GLenum target, GLint level, GLint intern
 static void APIENTRY GL2_TexImage2D( GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels )
 {
 	void *data = (void *)pixels;
-	// half-G: the shim rewrote *every* legacy internal format to GL_RGBA even
-	// when the pixel format was not RGBA (RGB/BGR/LUMINANCE data), which
-	// strict ES drivers (Mali-G57, ANGLE) reject with GL_INVALID_OPERATION —
-	// the ES spec table requires the internalformat/format pair to match.
-	// Fixups are now applied only when the pair is actually invalid, and
-	// GL_RGB data with a GL_RGB internal format passes through untouched.
+	// half-G: the gles3compat renderer runs on an ES 3.x context, where
+	// ES 3 (table 3.2) removed every unsized upload combo except
+	// (GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE). Expand LUMINANCE / LUMINANCE_ALPHA
+	// / GL_RGB / GL_BGR pixel data to RGBA here so vgui and any other direct
+	// callers always issue a legal triple; legacy internal formats that pair
+	// with RGBA data are normalized below as before.
+	if( pixels && type == GL_UNSIGNED_BYTE && (
+		format == GL_LUMINANCE || format == GL_LUMINANCE_ALPHA ||
+		format == GL_RGB || format == GL_BGR ))
+	{
+		const int srcBpp = ( format == GL_LUMINANCE ) ? 1
+			: ( format == GL_LUMINANCE_ALPHA ) ? 2 : 3;
+		unsigned char *in = (unsigned char *)data;
+		unsigned char *out = (unsigned char *)malloc( (size_t)width * height * 4 );
+
+		data = out;
+
+		for( int i = 0; i < width * height; i++, in += srcBpp, out += 4 )
+		{
+			if( format == GL_LUMINANCE )
+			{
+				out[0] = out[1] = out[2] = in[0];
+				out[3] = 255;
+			}
+			else if( format == GL_LUMINANCE_ALPHA )
+			{
+				out[0] = out[1] = out[2] = in[0];
+				out[3] = in[1];
+			}
+			else // GL_RGB / GL_BGR
+			{
+				out[0] = in[2];
+				out[1] = in[1];
+				out[2] = in[0];
+				out[3] = 255;
+			}
+		}
+
+		internalformat = GL_RGBA;
+		format = GL_RGBA;
+	}
 	if( internalformat == GL_LUMINANCE8_ALPHA8 )
 		internalformat = GL_LUMINANCE_ALPHA; // keep the pair valid for LA data
 	if( pixels && format == GL_RGBA && (

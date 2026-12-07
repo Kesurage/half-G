@@ -31,19 +31,23 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 	val iconSignature: String?
 	val coverSignature: String?
 
-	// half-G: mods whose game code never shipped outside Win32 DLLs (Gunman
-	// Chronicles, rewolf) get the Half-Life library from this APK via -dll @hl,
-	// exactly like upstream does for the mobile_hacks list. The engine also has
-	// a matching load-time fallback (SV_InitGame) as a safety net.
+	// half-G: mods whose game code never shipped outside Win32 DLLs get the
+	// Half-Life library from this APK via -dll @hl, exactly like upstream
+	// does for the mobile_hacks list. The engine also has a matching
+	// load-time fallback (SV_InitGame) as a safety net. Gunman Chronicles
+	// (rewolf) now ships its own compat build (see compatLibGames).
 	val mobileHacksGames = arrayOf("aom", "bdlands", "biglolly", "bshift", "caseclosed",
-		"hl_urbicide", "induction", "redempt", "rewolf", "secret",
+		"hl_urbicide", "induction", "redempt", "secret",
 		"sewer_beta", "tot", "valve", "vendetta")
 
 	// half-G: mods for which this APK carries a compat game library built
-	// from open SDK sources (Kesurage/hlsdk-prava, SOHL 1.2 based). The
-	// launcher passes -dll @<gamedir> so the engine resolves the bundled
-	// library directly, skipping the missing-library warning entirely.
-	val compatLibGames = arrayOf("prava")
+	// from open SDK sources. The launcher passes -dll @<gamedir> so the
+	// engine resolves the bundled library directly, skipping the
+	// missing-library warning entirely:
+	//  - prava: Kesurage/hlsdk-prava (SOHL 1.2 based), The Last Goodbye
+	//  - rewolf: Kesurage/half-G-gunman-sdk (Hammermaps gunman-sdk fork +
+	//    rewolf entity compat), Gunman Chronicles
+	val compatLibGames = arrayOf("prava", "rewolf")
 
 	// a1ba: follow the behavior of Xash3D's game_launch.
 	// for hl mods we put `valve` as game directory
