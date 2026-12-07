@@ -54,17 +54,23 @@ jobs:
       env:
         GITHUB_WORKSPACE: ${{ github.workspace }}
       run: |
+        set -e
         git clone --depth 1 https://github.com/Kesurage/hlsdk-prava.git hlsdk-prava
         wget -q https://dl.google.com/android/repository/android-ndk-r29-linux.zip
         unzip -q android-ndk-r29-linux.zip && rm android-ndk-r29-linux.zip
         mv android-ndk-r29 ndk29
         cd hlsdk-prava
-        for ABI in arm64-v8a armeabi-v7a; do
+        # 64BIT must be ON for 64-bit ABIs and OFF for 32-bit ones:
+        # hlsdk CMakeLists guards "64BIT && CMAKE_SIZEOF_VOID_P == 4" as
+        # fatal, which previously broke the armeabi-v7a pass.
+        for ENTRY in "arm64-v8a ON" "armeabi-v7a OFF"; do
+          set -- $ENTRY
+          ABI=$1; BITNESS=$2
           cmake -B "build-$ABI" -GNinja \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/ndk29/build/cmake/android.toolchain.cmake" \
             -DANDROID_PLATFORM=21 -DANDROID_ABI="$ABI" \
-            -D64BIT=ON -DGOLDSOURCE_SUPPORT=OFF -DBUILD_CLIENT=OFF \
+            -D64BIT=$BITNESS -DGOLDSOURCE_SUPPORT=OFF -DBUILD_CLIENT=OFF \
             -DCMAKE_INSTALL_PREFIX="$PWD/out" .
           cmake --build "build-$ABI" --target install
         done

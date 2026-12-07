@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.util.Log
 import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -103,6 +104,7 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 			// bundled SOHL compat library implements the mod's entities
 			// (prop_static, trigger_videoplayer, env_elight, player_freeze)
 			commandLineArgs += "-dll @${basedir.name.lowercase()} "
+			installBundledCompatLibs(ctx)
 		}
 
 		if (packageNames != null) {
@@ -267,6 +269,50 @@ class Game(val ctx: Context, val basedir: File, val gameInfoFile: File, previous
 	private fun getGameLibDir(ctx: Context, packageName: String): String? {
 		val packageInfo: PackageInfo = ctx.packageManager.getPackageInfo(packageName, 0)
 		return packageInfo.applicationInfo?.nativeLibraryDir
+	}
+
+	// half-G: the APK bundles compat game libraries (jniLibs/lib<mod>_android_<arch>.so,
+	// built by the CI from Kesurage/hlsdk-prava). The engine resolves them through the
+	// VFS rodir (files/gamelibs/<gamedir>/dlls/), not through jniLibs, so stage them
+	// there once per install. Idempotent: existing files with a matching size are
+	// kept, so this is a no-op on every launch after the first.
+	private fun installBundledCompatLibs(ctx: Context) {
+		try {
+			val gamedir = basedir.name
+			val libPrefix = "lib${gamedir.lowercase()}_android_"
+			val nativeDirStr = ctx.applicationInfo.nativeLibraryDir
+				?: throw IllegalStateException("nativeLibraryDir is null")
+			val nativeDir = File(nativeDirStr)
+			val outDir = File(File(ctx.filesDir, "gamelibs"), "$gamedir/dlls")
+			outDir.mkdirs()
+
+			for (abi in Build.SUPPORTED_ABIS) {
+				val arch = when (abi) {
+					"arm64-v8a" -> "arm64"
+					"armeabi-v7a" -> "armv7l"
+					"x86_64" -> "amd64"
+					"x86" -> "i386"
+					else -> continue
+				}
+				val src = File(nativeDir, "$libPrefix$arch.so")
+				if (!src.isFile) continue
+
+				val dst = File(outDir, src.name)
+				if (dst.isFile && dst.length() == src.length()) continue
+
+				src.inputStream().use { input ->
+					dst.outputStream().use { output -> input.copyTo(output) }
+				}
+				// dlopen needs the execute bit to mmap with PROT_EXEC; the
+				// copy above does not preserve it from nativeLibraryDir
+				dst.setExecutable(true, false)
+				Log.i(TAG, "staged bundled compat library ${src.name} for $gamedir")
+			}
+		} catch (e: Exception) {
+			// staging is best-effort: the engine's SV_InitGame fallback still
+			// runs the mod with Half-Life rules if this fails
+			Log.e(TAG, "failed to stage bundled compat libraries: ${e.message}")
+		}
 	}
 
 	companion object {

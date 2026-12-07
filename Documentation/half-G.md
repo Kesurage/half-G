@@ -183,3 +183,59 @@ Recorded so nobody re-researches this from scratch:
 * The sk_* values Gunman's skill.cfg tries to set are ignored rather than
   emulated: they exist only inside gunman.dll, so difficulty levels run at
   Half-Life defaults.
+
+## 6. The Last Goodbye (Prava): bundled SOHL compat library (v1.1.0)
+
+**Problem.** Prava is a Spirit-of-Half-Life mod; its game code never shipped
+outside Win32 DLLs and it is not in the `hlsdk-mega-build` manifest, so the
+device always took the §1 fallback ("no Android game library" warning in the
+UI, then Half-Life rules — all SOHL entities missing, `trigger_videoplayer`
+failed to spawn in `act1_cutscene01`).
+
+**Solution, three parts that had to line up:**
+
+1. **`Kesurage/hlsdk-prava`** — a port of the SOHL 1.2 game code
+   (`prop_static`, `trigger_videoplayer`, `env_elight`, `player_freeze`,
+   locus/movewith, SOHL monsters) that builds with the stock hlsdk-portable
+   CMake machinery. CI builds it for `arm64-v8a` and `armeabi-v7a` and
+   stages the `.so` files into APK `jniLibs/<abi>/`.
+2. **CI fix.** The first bundling attempt failed on the 32-bit pass:
+   `-D64BIT=ON` is a fatal error when `CMAKE_SIZEOF_VOID_P == 4`
+   (hlsdk `CMakeLists.txt:147`). The workflow now passes `ON` for
+   `arm64-v8a` and `OFF` for `armeabi-v7a`.
+3. **Launcher delivery (`Game.kt`).** jniLibs alone are invisible to the
+   engine: `-dll @prava` resolves to `dlls/libprava_android_<arch>.so`
+   through the VFS, whose only writable location is the rodir
+   (`files/gamelibs/…`), the same place `GameLibDownloader` extracts its
+   zips (that is how `valve`'s `libhl` works on devices that downloaded
+   it). `Game.kt` now stages the bundled compat libraries from
+   `applicationInfo.nativeLibraryDir` into
+   `files/gamelibs/<gamedir>/dlls/` on launch (idempotent: same-size files
+   are kept; execute bit set for `dlopen`). If staging fails the §1
+   fallback still runs the mod with Half-Life rules.
+
+**Result:** the launcher passes `-dll @prava` (see `compatLibGames`), the
+engine finds the staged library, and the warning dialog from the device log
+disappears. `trigger_videoplayer` spawns; its implementation asks the client
+to run the `movie` console command (see §7).
+
+## 7. Cutscene video while connected (v1.1.0)
+
+`engine/client/cl_cmds.c`: `CL_PlayVideo_f` used to refuse the `movie`
+command while `cls.state == ca_active`; Prava's cutscene trigger fires it
+mid-session. It now only `Con_DPrintf`s and proceeds into
+`SCR_PlayCinematic`, matching GoldSrc behaviour. The engine's FFmpeg video
+decoder (built by the same CI) supplies actual playback; the
+`trigger_videoplayer` server entity keeps the map's own
+fade/camera/changelevel logic firing by targeting them with its standard
+delay mechanism.
+
+## 8. GLES texture-format table (v1.0.2, kept)
+
+`ref/gl/gl_image.c` (the `GL_SetTextureFormat` desktop/ES split): ES
+drivers only accept internal/format pairs from the ES table; desktop-only
+combos raised `GL_INVALID_ENUM while uploading *default [2D]` on the
+Mali-G57 and left the checkerboard texture unusable. Color data now
+uploads as unsized `GL_RGBA`, grayscale as unsized `GL_LUMINANCE`. The
+device log that surfaced this (`fc0ae73` build) predates the fix; current
+builds print nothing at that spot.
