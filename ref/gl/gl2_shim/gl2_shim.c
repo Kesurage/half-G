@@ -708,6 +708,13 @@ init_attrbufs:
 		}
 	}
 
+	// half-G: shader/buffer setup can leave a sticky GL error (seen on
+	// Mali-G57 as GL_INVALID_ENUM attributed later to the *default texture
+	// upload that never failed). Flush the error state so the next real
+	// upload starts clean.
+	while( pglGetError() != GL_NO_ERROR )
+		;
+
 	gl2wrap_init = 1;
 	return 0;
 }

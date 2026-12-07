@@ -841,6 +841,7 @@ static void GL_BuildMipMap( byte *in, int srcWidth, int srcHeight, int srcDepth,
 }
 
 static void GL_CheckTexImageError( gl_texture_t *tex ); // half-G: used by GL_TextureImageRAW below
+static void GL_UploadRAWLevel( gl_texture_t *tex, GLint side, GLint level, GLint width, GLint height, GLint depth, const void *data, GLenum inFormat, qboolean subImage, GLuint cubeTarget );
 
 static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLint width, GLint height, GLint depth, GLint type, const void *data )
 {
@@ -848,7 +849,6 @@ static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLin
 	const qboolean subImage = FBitSet( tex->flags, TF_IMG_UPLOADED ) && data != NULL;
 	const rawformat_t rawformat = gEngfuncs.Image_GetPFDesc( type )->rawformat;
 	GLenum inFormat = 0;
-	GLint dataType;
 
 	if( FBitSet( tex->flags, TF_DEPTHMAP ))
 		inFormat = GL_DEPTH_COMPONENT;
@@ -875,48 +875,66 @@ static void GL_TextureImageRAW( gl_texture_t *tex, GLint side, GLint level, GLin
 	// verified on Mali-G57 and reproduced on ANGLE) and mismatched
 	// internalformat/format pairs in general. Repack BGRA/BGR data into RGBA
 	// so the (GL_RGBA, GL_RGBA, GL_UNSIGNED_BYTE) triple is always spec-
-	// legal, and never let a LUMINANCE_ALPHA internal format meet LUMINANCE
-	// data (there is no RF_LUMINANCE_ALPHA rawformat, so 2-channel images
-	// can't be fed correctly — expand them to LUMINANCE_ALPHA here).
-	if( data != NULL && dataType == GL_UNSIGNED_BYTE && !FBitSet( tex->flags, TF_DEPTHMAP ))
+	// legal. This must be done at every mip level, on a COPY of the level
+	// data, and only once per level:
+	//  - on a copy, because the caller reuses its buffer to build the next
+	//    mip level (an in-place swap would be applied twice to the same
+	//    pixels and corrupt every level below the first, seen as wrong
+	//    colors on menu icons at distance);
+	//  - per level, because each GL_TextureImageRAW call gets a fresh
+	//    (unsafed) pointer from the mip chain.
+	// LUMINANCE data never pairs with a LUMINANCE_ALPHA internal format
+	// here (GL_SetTextureFormat follows the raw format), so no expansion
+	// is needed.
+	if( data != NULL && !FBitSet( tex->flags, TF_DEPTHMAP )
+	    && !FBitSet( tex->flags, TF_ARB_16BIT ) && !FBitSet( tex->flags, TF_ARB_FLOAT )
+	    && ( inFormat == GL_BGRA || inFormat == GL_BGR ))
 	{
-		if( inFormat == GL_BGRA || inFormat == GL_BGR )
+		const size_t pixelSize = ( rawformat == RF_BGRA ) ? 4 : 3;
+		const size_t n = (size_t)width * height * depth;
+		byte *expanded = (byte *)Mem_Malloc( r_temppool, n * 4 );
+
+		for( size_t i = 0; i < n; i++ )
 		{
-			// repack BGR(A) -> RGBA in place (same pixel size)
-			byte *pixels = (byte *)data;
-			const size_t pixelSize = ( rawformat == RF_BGRA ) ? 4 : 3;
+			const byte *src = &((const byte *)data)[i * pixelSize];
+			byte *dst = &expanded[i * 4];
 
-			for( size_t i = 0, n = (size_t)width * height * depth; i < n; i++ )
+			if( pixelSize == 4 )
 			{
-				const byte tmp = pixels[i * pixelSize + 2];
-				pixels[i * pixelSize + 2] = pixels[i * pixelSize + 0];
-				pixels[i * pixelSize + 0] = tmp;
+				dst[0] = src[2]; // B -> R
+				dst[1] = src[1]; // G
+				dst[2] = src[0]; // R -> B
+				dst[3] = src[3]; // A
 			}
-
-			inFormat = GL_RGBA;
-			if( tex->format == GL_RGB )
-				tex->format = GL_RGBA;
-		}
-		else if( inFormat == GL_LUMINANCE && tex->format == GL_LUMINANCE_ALPHA )
-		{
-			// expand LUMINANCE -> LUMINANCE_ALPHA in a temp buffer
-			const size_t n = (size_t)width * height * depth;
-			byte *expanded = (byte *)Mem_Malloc( r_temppool, n * 2 );
-
-			for( size_t i = 0; i < n; i++ )
+			else
 			{
-				expanded[i * 2 + 0] = ((const byte *)data)[i];
-				expanded[i * 2 + 1] = 255;
+				dst[0] = src[2];
+				dst[1] = src[1];
+				dst[2] = src[0];
+				dst[3] = 255;
 			}
-
-			// upload from the expanded buffer, then free it below
-			pglTexImage2D( tex->target, level, tex->format, width, height, 0, GL_LUMINANCE_ALPHA, dataType, expanded );
-			Mem_Free( expanded );
-			GL_CheckTexImageError( tex );
-			return;
 		}
+
+		inFormat = GL_RGBA;
+		tex->format = GL_RGBA; // BGRA/BGR can't keep the RGB internal format: the data is RGBA now
+
+		GL_UploadRAWLevel( tex, side, level, width, height, depth, expanded, inFormat, subImage, cubeTarget );
+		Mem_Free( expanded );
+		GL_CheckTexImageError( tex );
+		return;
 	}
 #endif // XASH_GLES && !XASH_GL4ES
+
+	GL_UploadRAWLevel( tex, side, level, width, height, depth, data, inFormat, subImage, cubeTarget );
+	GL_CheckTexImageError( tex );
+}
+
+// half-G: the target/dataType dispatch that used to live inline at the end of
+// GL_TextureImageRAW. Shared by the normal path and the BGR(A)->RGBA repack
+// path so both upload through one code path.
+static void GL_UploadRAWLevel( gl_texture_t *tex, GLint side, GLint level, GLint width, GLint height, GLint depth, const void *data, GLenum inFormat, qboolean subImage, GLuint cubeTarget )
+{
+	GLint dataType;
 
 	if( FBitSet( tex->flags, TF_ARB_16BIT ))
 		dataType = GL_HALF_FLOAT_ARB;
